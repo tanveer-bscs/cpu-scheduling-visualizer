@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CPU Scheduling Visualizer | Operating Systems Project</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <button id="menuBtn" class="menu-btn" aria-label="Open menu">☰</button>
+
+  <aside id="sidebar" class="sidebar">
+    <div class="brand"><span class="logo">OS</span><div><strong>CPU Scheduling</strong><small>Visualizer</small></div></div>
+    <nav>
+      <button class="nav-link active" data-page="home">⌂ Dashboard</button>
+      <button class="nav-link" data-page="cpu">⚙ CPU Scheduling</button>
+      <button class="nav-link" data-page="resources">▦ Resource Management</button>
+      <button class="nav-link" data-page="memory">▤ Memory &amp; Paging</button>
+      <button class="nav-link" data-page="tests">✓ Sample Test Cases</button>
+    </nav>
+    <p class="side-note">Operating Systems<br>University Project</p>
+  </aside>
+
+  <main>
+    <!-- DASHBOARD -->
+    <section id="home" class="page active">
+      <header><h1>Operating Systems Lab</h1><p>Simulate how an operating system shares the CPU, resources and memory.</p></header>
+      <div class="grid three">
+        <article class="card module" data-go="cpu"><span class="tag">Main module</span><h2>CPU Scheduling</h2><p>FCFS, SJF, Round Robin and Priority with Gantt charts, metrics and comparison.</p><button class="btn">Open →</button></article>
+        <article class="card module" data-go="resources"><span class="tag">Module 2</span><h2>Resource Management</h2><p>Request and release resources, with FIFO waiting queues and deadlock detection.</p><button class="btn">Open →</button></article>
+        <article class="card module" data-go="memory"><span class="tag">Module 3</span><h2>Memory &amp; Paging</h2><p>FIFO and LRU page replacement, traced step by step.</p><button class="btn">Open →</button></article>
+      </div>
+      <div class="card">
+        <h2>Key formulas</h2>
+        <div class="grid three formulas">
+          <div><b>Turnaround Time</b><code>Completion − Arrival</code></div>
+          <div><b>Waiting Time</b><code>Turnaround − Burst</code></div>
+          <div><b>Response Time</b><code>First CPU start − Arrival</code></div>
+          <div><b>CPU Utilization</b><code>Busy time ÷ Total time</code></div>
+          <div><b>Hit Ratio</b><code>Hits ÷ References</code></div>
+          <div><b>Available</b><code>Total − Allocated</code></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CPU SCHEDULING -->
+    <section id="cpu" class="page">
+      <header><h1>CPU Scheduling</h1><p>Add processes, pick an algorithm, then press <b>Run simulation</b>.</p></header>
+
+      <div class="card">
+        <h2>1. Add a process</h2>
+        <form id="processForm" class="form-row" novalidate>
+          <label>Process ID<input id="pid" maxlength="8" placeholder="P1"></label>
+          <label>Arrival Time<input id="arrival" type="number" min="0" step="1" value="0"></label>
+          <label>Burst Time<input id="burst" type="number" min="1" step="1" placeholder="5"></label>
+          <label>Priority<input id="priority" type="number" min="0" step="1" value="1"></label>
+          <button class="btn" type="submit">+ Add</button>
+        </form>
+        <div class="table-wrap"><table id="processTable"></table></div>
+        <div class="actions">
+          <button class="btn ghost" data-sample="classic">Load sample</button>
+          <button class="btn ghost" data-sample="idle">Load idle-CPU sample</button>
+          <button class="btn danger" id="clearProcesses">Clear all</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Choose an algorithm</h2>
+        <div class="form-row">
+          <label>Algorithm
+            <select id="algorithm">
+              <option value="fcfs">FCFS (First Come First Served)</option>
+              <option value="sjf">SJF (Non-preemptive)</option>
+              <option value="rr">Round Robin</option>
+              <option value="priority">Priority (Non-preemptive)</option>
+            </select>
+          </label>
+          <label>Time Quantum (Round Robin)<input id="quantum" type="number" min="1" step="1" value="2"></label>
+          <label>Priority rule
+            <select id="priorityRule">
+              <option value="low">Lower number = higher priority</option>
+              <option value="high">Higher number = higher priority</option>
+            </select>
+          </label>
+          <button class="btn" id="runCpu">▶ Run simulation</button>
+        </div>
+        <p id="algoNote" class="hint"></p>
+      </div>
+
+      <div id="cpuResults" hidden>
+        <div class="stats" id="cpuStats"></div>
+        <div class="card">
+          <h2 id="ganttTitle">Gantt Chart</h2>
+          <div class="gantt-scroll"><div id="gantt" class="gantt"></div></div>
+          <h3>Execution order</h3>
+          <div id="execOrder" class="chips"></div>
+        </div>
+        <div class="card"><h2>Process metrics</h2><div class="table-wrap"><table id="resultTable"></table></div></div>
+        <div class="card">
+          <h2>Algorithm comparison</h2>
+          <p class="hint">All four algorithms on the same processes, quantum and priority rule. Shorter bars are better.</p>
+          <div class="grid three" id="compareCharts"></div>
+          <div class="table-wrap"><table id="compareTable"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESOURCE MANAGEMENT -->
+    <section id="resources" class="page">
+      <header><h1>Resource Management</h1><p>Each resource type has its own FIFO queue. A later request never overtakes an earlier one.</p></header>
+
+      <div class="grid two">
+        <div class="card">
+          <h2>1. Set total resources</h2>
+          <form id="totalForm" class="form-row" novalidate>
+            <label class="wide">Name:units, separated by commas<input id="totals" value="Printer:3, Scanner:2, Disk:5"></label>
+            <button class="btn">Set / Reset</button>
+          </form>
+          <p class="hint">Setting totals clears all processes, allocations and queues.</p>
+        </div>
+        <div class="card">
+          <h2>2. Add a process</h2>
+          <form id="rpForm" class="form-row" novalidate>
+            <label class="wide">Process ID<input id="rpid" maxlength="8" placeholder="P1"></label>
+            <button class="btn">+ Add process</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Request or release</h2>
+        <form id="requestForm" class="form-row" novalidate>
+          <label>Process<select id="reqProcess"></select></label>
+          <label>Resource<select id="reqResource"></select></label>
+          <label>Units<input id="reqUnits" type="number" min="1" step="1" value="1"></label>
+          <button class="btn" id="requestBtn">Request</button>
+          <button class="btn ghost" type="button" id="releaseBtn">Release</button>
+          <button class="btn danger" type="button" id="terminateBtn">Terminate process</button>
+        </form>
+        <button class="btn ghost" id="resourceDemo">Load demo scenario</button>
+      </div>
+
+      <div id="deadlock" class="alert" hidden></div>
+      <div class="grid three" id="resourceMeters"></div>
+      <div class="card"><h2>Allocation table</h2><div class="table-wrap"><table id="allocTable"></table></div></div>
+      <div class="grid two">
+        <div class="card"><h2>Waiting queues (front → back)</h2><div id="queues"></div></div>
+        <div class="card"><h2>Event log (newest first)</h2><ul id="log" class="log"></ul></div>
+      </div>
+    </section>
+
+    <!-- MEMORY -->
+    <section id="memory" class="page">
+      <header><h1>Memory &amp; Paging</h1><p>Enter a page reference string and a frame count to compare FIFO with LRU.</p></header>
+      <div class="card">
+        <form id="pageForm" class="form-row" novalidate>
+          <label class="wide">Reference string (spaces or commas)<input id="refString" value="7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1"></label>
+          <label>Frames (1–10)<input id="frames" type="number" min="1" max="10" step="1" value="3"></label>
+          <button class="btn">▶ Simulate</button>
+        </form>
+        <div class="actions">
+          <button class="btn ghost" data-page-sample="textbook">Textbook sample</button>
+          <button class="btn ghost" data-page-sample="belady">Belady's anomaly sample</button>
+        </div>
+      </div>
+
+      <div id="memResults" hidden>
+        <div class="grid two" id="memStats"></div>
+        <div class="card">
+          <div class="tabs">
+            <button class="tab active" data-algo="fifo">FIFO</button>
+            <button class="tab" data-algo="lru">LRU</button>
+          </div>
+          <div class="actions">
+            <button class="btn ghost" id="prevStep">◀ Previous</button>
+            <button class="btn" id="playSteps">▶ Play</button>
+            <button class="btn ghost" id="nextStep">Next ▶</button>
+            <button class="btn ghost" id="allSteps">Show all</button>
+          </div>
+          <div id="liveFrames" class="live"></div>
+          <div class="table-wrap"><table id="pageTable" class="trace"></table></div>
+        </div>
+        <div class="card">
+          <h2>FIFO vs LRU</h2>
+          <p id="verdict" class="hint"></p>
+          <div class="grid two" id="memCharts"></div>
+          <h3>Page faults for different frame counts</h3>
+          <div id="frameChart"></div>
+          <p id="beladyNote" class="hint"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TEST CASES -->
+    <section id="tests" class="page">
+      <header><h1>Sample Test Cases</h1><p>Load a case, then compare the simulator with the hand-worked answer shown on the card.</p></header>
+      <div class="grid two">
+        <article class="card"><h2>TC1 · CPU (classic)</h2><p>P1(0,7,2), P2(2,4,1), P3(4,1,4), P4(5,4,3) as (arrival, burst, priority). Quantum 2.</p>
+          <p class="expect">Average waiting: FCFS 4.75 · SJF 4.00 · RR 5.00 · Priority 5.50</p><button class="btn" data-test="cpu1">Load and run</button></article>
+        <article class="card"><h2>TC2 · CPU (idle time)</h2><p>P1(2,3,2), P2(3,2,1), P3(10,4,3). FCFS.</p>
+          <p class="expect">Idle 0–2 and 7–10. Average waiting 0.67</p><button class="btn" data-test="cpu2">Load and run</button></article>
+        <article class="card"><h2>TC3 · Paging (textbook)</h2><p>7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1 with 3 frames.</p>
+          <p class="expect">Faults: FIFO 15 · LRU 12</p><button class="btn" data-test="mem1">Load and run</button></article>
+        <article class="card"><h2>TC4 · Belady's anomaly</h2><p>1 2 3 4 1 2 5 1 2 3 4 5 with 3 frames.</p>
+          <p class="expect">FIFO: 9 faults with 3 frames, 10 with 4 frames</p><button class="btn" data-test="mem2">Load and run</button></article>
+        <article class="card"><h2>TC5 · FIFO waiting queue</h2><p>5 Disks. P1 takes 3, P2 asks for 4 (waits), P3 asks for 1 (waits behind P2). P1 releases 3.</p>
+          <p class="expect">P2 is served first, then P3. No disks remain.</p><button class="btn" data-test="res1">Run scenario</button></article>
+        <article class="card"><h2>TC6 · Deadlock</h2><p>P1 holds the Printer and asks for the Scanner. P2 holds the Scanner and asks for the Printer.</p>
+          <p class="expect">Deadlock reported for P1 and P2. Terminate one to recover.</p><button class="btn" data-test="res2">Run scenario</button></article>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="script.js"></script>
+</body>
+</html>
