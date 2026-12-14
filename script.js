@@ -34,13 +34,28 @@ function showPage(id) {
   window.scrollTo(0, 0);
 }
 
+// Percentage of part/whole to one decimal place, rounded half-up using integer maths only.
+// (Floating point gives 23/80*100 = 28.749999999999996, which toFixed(1) shows as 28.7 instead of 28.8.)
+function percentText(part, whole) {
+  const tenths = Math.floor((2000 * part + whole) / (2 * whole));
+  return `${Math.floor(tenths / 10)}.${tenths % 10}`;
+}
+
+// Every row tied for the best value is highlighted, including when all values are 0.
+// A row may supply its own display text (row.text) instead of value.toFixed(decimals).
 function barChart(rows, decimals = 2) {
-  const max = Math.max(...rows.map((r) => r.value), 1e-9);
-  const min = Math.min(...rows.map((r) => r.value));
-  return rows.map((r) => `
+  const values = rows.map((r) => r.value);
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  return rows.map((r) => {
+    const bestValue = r.higherIsBetter ? max : min;
+    const isBest = Math.abs(r.value - bestValue) < 1e-9;
+    const width = max > 0 ? (r.value / max) * 100 : 0;
+    return `
     <div class="bar-row"><span>${r.label}</span>
-      <div class="track"><div class="fill ${r.value === (r.higherIsBetter ? max : min) ? "best" : ""}" style="width:${(r.value / max) * 100}%"></div></div>
-      <span>${r.value.toFixed(decimals)}${r.unit || ""}</span></div>`).join("");
+      <div class="track"><div class="fill ${isBest ? "best" : ""}" style="width:${width}%"></div></div>
+      <span>${r.text ?? r.value.toFixed(decimals)}${r.unit || ""}</span></div>`;
+  }).join("");
 }
 
 /* ================= MODULE 1: CPU SCHEDULING ================= */
@@ -210,7 +225,8 @@ const logEvent = (message) => rm.log.unshift(message);
 function setTotals(text) {
   const totals = new Map();
   for (const part of text.split(",")) {
-    const match = part.trim().match(/^([A-Za-z][A-Za-z0-9 _-]{0,15})\s*:\s*(\d+)$/);
+    const clean = part.trim().replace(/\s+/g, " "); // "Disk   Drive" and "Disk Drive" are the same name
+    const match = clean.match(/^([A-Za-z][A-Za-z0-9 _-]{0,15})\s*:\s*(\d+)$/);
     const name = match && match[1].trim();
     const units = match && Number(match[2]);
     if (!match || units < 1 || units > 1000) return toast("Use the form Name:units (1–1000), e.g. Printer:3, Disk:5", true), false;
@@ -421,24 +437,26 @@ function simulatePaging(event) {
 
   const { fifo, lru } = mem.results;
   $("#memStats").innerHTML = [["FIFO", fifo], ["LRU", lru]].map(([name, r]) =>
-    `<div class="stat"><span>${name}: page faults / hits / hit ratio</span><strong>${r.faults} / ${r.hits} / ${(r.ratio * 100).toFixed(1)}%</strong></div>`).join("");
+    `<div class="stat"><span>${name}: page faults / hits / hit ratio</span><strong>${r.faults} / ${r.hits} / ${percentText(r.hits, refs.length)}%</strong></div>`).join("");
   $("#verdict").textContent = fifo.faults === lru.faults
     ? `Both algorithms cause ${fifo.faults} page faults on this input.`
     : `${fifo.faults < lru.faults ? "FIFO" : "LRU"} performs better here, with ${Math.abs(fifo.faults - lru.faults)} fewer page fault(s).`;
   $("#memCharts").innerHTML =
     `<div><h3>Page faults (lower is better)</h3>${barChart([{ label: "FIFO", value: fifo.faults }, { label: "LRU", value: lru.faults }], 0)}</div>
-     <div><h3>Hit ratio (higher is better)</h3>${barChart([{ label: "FIFO", value: fifo.ratio * 100, unit: "%", higherIsBetter: true }, { label: "LRU", value: lru.ratio * 100, unit: "%", higherIsBetter: true }], 1)}</div>`;
+     <div><h3>Hit ratio (higher is better)</h3>${barChart([{ label: "FIFO", value: fifo.ratio * 100, text: percentText(fifo.hits, refs.length), unit: "%", higherIsBetter: true }, { label: "LRU", value: lru.ratio * 100, text: percentText(lru.hits, refs.length), unit: "%", higherIsBetter: true }], 1)}</div>`;
 
-  // Fault counts for 1..N frames (shows Belady's anomaly when it occurs)
-  const sizes = Array.from({ length: Math.max(7, frameCount) }, (_, i) => i + 1);
+  // Fault counts for every supported frame count, 1 to 10 (shows Belady's anomaly when it occurs)
+  const sizes = Array.from({ length: 10 }, (_, i) => i + 1);
   const table = sizes.map((n) => ({ n, fifo: paging(refs, n, "fifo").faults, lru: paging(refs, n, "lru").faults }));
   $("#frameChart").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Frames</th>${sizes.map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>
     <tr><td>FIFO</td>${table.map((r) => `<td>${r.fifo}</td>`).join("")}</tr>
     <tr><td>LRU</td>${table.map((r) => `<td>${r.lru}</td>`).join("")}</tr></tbody></table></div>`;
-  const anomaly = table.findIndex((r, i) => i > 0 && r.fifo > table[i - 1].fifo);
-  $("#beladyNote").textContent = anomaly > 0
-    ? `Belady's anomaly: FIFO has ${table[anomaly - 1].fifo} faults with ${anomaly} frames but ${table[anomaly].fifo} with ${anomaly + 1}.`
-    : "No Belady's anomaly in this range.";
+  const frameText = (n) => `${n} frame${n === 1 ? "" : "s"}`;
+  const anomalies = table.slice(1).map((r, i) => ({ from: i + 1, before: table[i].fifo, after: r.fifo })).filter((a) => a.after > a.before);
+  $("#beladyNote").textContent = anomalies.length
+    ? `Belady's anomaly detected for FIFO (frame counts 1–10 checked): ` +
+      anomalies.map((a) => `${a.before} faults with ${frameText(a.from)} but ${a.after} with ${frameText(a.from + 1)}`).join("; ") + "."
+    : "No Belady's anomaly for FIFO with 1–10 frames.";
   renderTrace();
 }
 
